@@ -2,6 +2,7 @@
 
 import json
 from components._three_assets import get_three_script_tags
+from components.terminal_3d_models import ARMS_JS, JETTY_PIPING_JS, MODEL_KIT_JS, SHIP_JS, TRESTLE_JS
 from core.solver import PipelineSimulationResults
 from core.solver_3d import Simulation3DResults, is_3d_results
 
@@ -245,6 +246,8 @@ def generate_terminal_3d_html(
       padding: 6px 14px;
       display: flex;
       gap: 8px;
+      width: max-content;
+      max-width: calc(100% - 28px);
       z-index: 10;
       backdrop-filter: blur(8px);
     }}
@@ -342,7 +345,8 @@ def generate_terminal_3d_html(
 
     <div class="camera-bar">
       <button class="cam-btn active" onclick="setCameraView('overview', this)">🌐 Genel Bakış</button>
-      <button class="cam-btn" onclick="setCameraView('lup', this)">🚢 LUP & Gemi</button>
+      <button class="cam-btn" onclick="setCameraView('ship', this)">🚢 LNG Gemisi</button>
+      <button class="cam-btn" onclick="setCameraView('lup', this)">🦾 Yükleme Kolları & LUP</button>
       <button class="cam-btn" onclick="setCameraView('omega', this)">➰ Omega Dolfenleri</button>
       <button class="cam-btn" onclick="setCameraView('tank', this)">🏢 4x Tank Sahası & Kontrol</button>
       <button class="cam-btn" onclick="setCameraView('roof', this)">🏗️ Çatı Vana & LNG Pit</button>
@@ -420,8 +424,17 @@ def generate_terminal_3d_html(
     const RET_Z = -3.5;
     const LOOP_EXT = 22.0;
     const OMEGA_W = 22.0;
-    const mainRadius = Math.min(3.0, Math.max(0.6, telemetry.diameter_mm / 210.0));
-    const retRadius = Math.min(1.8, Math.max(0.4, telemetry.return_id_mm / 210.0));
+    // Drawn insulated radius: about 3x true size so the lines stay readable at terminal scale.
+    const mainRadius = Math.min(1.6, Math.max(0.5, 0.3 + telemetry.diameter_mm / 670.0));
+    const retRadius = Math.min(1.0, Math.max(0.32, 0.22 + telemetry.return_id_mm / 670.0));
+    const bogRadius = retRadius * 0.85;
+    const RACK_X0 = -105.0;       // trestle starts at the shore side of the LUP
+    const RACK_TOP_Y = 13.65;     // top of sleepers
+    const PIPE_BOP = 14.0;        // common bottom-of-pipe level
+    const MAIN_Y = PIPE_BOP + mainRadius;
+    const RET_Y = PIPE_BOP + retRadius;
+    const BOG_Y = PIPE_BOP + 2.0 * retRadius + bogRadius + 1.0;
+    const PIPE_START_X = -122.0;  // collection header on the LUP
     const parallelOffset = -Math.max(7.0, mainRadius + retRadius + 3.0);
     const nOmega = Math.max(1, Math.min(8, telemetry.omega_count || 2));
     const omegaSlot = (ROUTE_END - ROUTE_START) / nOmega;
@@ -666,49 +679,12 @@ def generate_terminal_3d_html(
     const pipeMatMain = new THREE.MeshStandardMaterial({{ color: 0x00d2ff, roughness: 0.2, metalness: 0.8, emissive: 0x004466, emissiveIntensity: 0.3 }});
     const pipeMatRecirc = new THREE.MeshStandardMaterial({{ color: 0x39d353, roughness: 0.2, metalness: 0.8, emissive: 0x005511, emissiveIntensity: 0.3 }});
     const insulationMat = new THREE.MeshStandardMaterial({{ color: 0xd0d7de, roughness: 0.5 }});
-    const windowMat = new THREE.MeshStandardMaterial({{ color: 0x0a1a2a, roughness: 0.9 }});
     const railingMat = new THREE.MeshStandardMaterial({{ color: 0xd29922, roughness: 0.5 }});
-    const bollardMat = new THREE.MeshStandardMaterial({{ color: 0x6e7681, roughness: 0.6, metalness: 0.8 }});
-    const funnelMat = new THREE.MeshStandardMaterial({{ color: 0x8b1a1a, roughness: 0.7 }});
 
-    // Pipe rack under the transfer route (supports supply + return lines)
-    (function buildPipeRack() {{
-      const rackMat = new THREE.MeshStandardMaterial({{ color: 0x4b5563, roughness: 0.6, metalness: 0.5 }});
-      const rack = new THREE.Group();
-      const yTop = 12.6;
-      const rackLength = ROUTE_END - ROUTE_START + 20;
-      const rackCenter = (ROUTE_START + ROUTE_END) / 2;
-      [-3, 3].forEach(z => {{
-        const beam = new THREE.Mesh(new THREE.BoxGeometry(rackLength, 0.7, 0.7), rackMat);
-        beam.position.set(rackCenter, yTop, z);
-        rack.add(beam);
-      }});
-      for (let x = ROUTE_START + 10; x <= ROUTE_END; x += 20) {{
-        const cross = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 7.2), rackMat);
-        cross.position.set(x, yTop, 0);
-        rack.add(cross);
-        [-3, 3].forEach(z => {{
-          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.7, yTop, 0.7), rackMat);
-          leg.position.set(x, yTop / 2, z);
-          rack.add(leg);
-        }});
-      }}
-      terminalGroup.add(rack);
-    }})();
-
-    // Manifold skid on LUP: MLAs collect here, then supply/return leave for the pipeline
-    const manifold = new THREE.Mesh(
-      new THREE.BoxGeometry(6, 3, 40),
-      new THREE.MeshStandardMaterial({{ color: 0x8b949e, roughness: 0.3, metalness: 0.85 }})
-    );
-    manifold.position.set(-132, 14, 0);
-    manifold.castShadow = true;
-    terminalGroup.add(manifold);
-
+{MODEL_KIT_JS}{TRESTLE_JS}
     // Catwalk: personnel access from the LUP along the pipe rack to the onshore area
     (function buildCatwalk() {{
       const cwMat = new THREE.MeshStandardMaterial({{ color: 0x3a4149, roughness: 0.7, metalness: 0.4 }});
-      const railMat = new THREE.MeshStandardMaterial({{ color: 0xd29922, roughness: 0.5 }});
       const cwZ = -11.0;
       const cwY = 10.4;
       const cwWidth = 3.4;
@@ -720,9 +696,7 @@ def generate_terminal_3d_html(
       deck.receiveShadow = true;
       terminalGroup.add(deck);
       [-cwWidth / 2, cwWidth / 2].forEach(dz => {{
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(len, 1.1, 0.12), railMat);
-        rail.position.set(cx, cwY + 0.7, cwZ + dz);
-        terminalGroup.add(rail);
+        siteKit.rail(railingMat, [V3(x0, cwY + 0.1, cwZ + dz), V3(x1, cwY + 0.1, cwZ + dz)], 1.1, 2.0);
       }});
       for (let x = x0 + 10; x <= x1; x += 20) {{
         const leg = new THREE.Mesh(new THREE.BoxGeometry(0.35, cwY, 0.35), cwMat);
@@ -903,9 +877,8 @@ def generate_terminal_3d_html(
       walkway.castShadow = true;
       bridgeGrp.add(walkway);
       [-1.0, 1.0].forEach(rx => {{
-        const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.15, len), railingMat);
-        topRail.position.set(rx, yLevel + 0.65, 0);
-        bridgeGrp.add(topRail);
+        const px = rx * Math.cos(angle), pz = -rx * Math.sin(angle);
+        siteKit.rail(railingMat, [V3(x1 + px, yLevel + 0.1, z1 + pz), V3(x2 + px, yLevel + 0.1, z2 + pz)], 1.1, 2.0);
       }});
       bridgeGrp.position.set((x1 + x2) / 2.0, 0, (z1 + z2) / 2.0);
       bridgeGrp.rotation.y = angle;
@@ -1004,484 +977,38 @@ def generate_terminal_3d_html(
     // OCIMF MEG4 Symmetric 16-Line Mooring Pattern (all on Jetty / Starboard-to-Jetty Side x = -149):
     const mooringLinePairs = [
       // 3 Head Lines (MD-1 -> Ship Bow Forecastle Chocks)
-      [new THREE.Vector3(-109.6, 13.5, -182.9), new THREE.Vector3(-156.0, 18.2, -154.0), 2.2],
-      [new THREE.Vector3(-109.6, 13.5, -182.0), new THREE.Vector3(-153.0, 18.2, -148.0), 2.0],
-      [new THREE.Vector3(-109.6, 13.5, -181.1), new THREE.Vector3(-150.5, 18.2, -142.0), 1.9],
+      [new THREE.Vector3(-109.6, 13.5, -182.9), shipChock(-147), 2.2],
+      [new THREE.Vector3(-109.6, 13.5, -182.0), shipChock(-144), 2.0],
+      [new THREE.Vector3(-109.6, 13.5, -181.1), shipChock(-140), 1.9],
       // 2 Forward Breast Lines from MD-2
-      [new THREE.Vector3(-115.6, 13.5, -142.9), new THREE.Vector3(-149.2, 17.8, -128.0), 1.7],
-      [new THREE.Vector3(-115.6, 13.5, -141.1), new THREE.Vector3(-149.2, 17.8, -118.0), 1.7],
+      [new THREE.Vector3(-115.6, 13.5, -142.9), shipChock(-128), 1.7],
+      [new THREE.Vector3(-115.6, 13.5, -141.1), shipChock(-118), 1.7],
       // 2 Forward Breast Lines from MD-3
-      [new THREE.Vector3(-119.6, 13.5, -102.9), new THREE.Vector3(-149.2, 17.8, -98.0), 1.5],
-      [new THREE.Vector3(-119.6, 13.5, -101.1), new THREE.Vector3(-149.2, 17.8, -88.0), 1.5],
+      [new THREE.Vector3(-119.6, 13.5, -102.9), shipChock(-98), 1.5],
+      [new THREE.Vector3(-119.6, 13.5, -101.1), shipChock(-88), 1.5],
       // 2 Forward Spring Lines (BD-1 & BD-2 -> Ship Mid-Forward Chocks)
-      [new THREE.Vector3(-140.6, 13.5, -64.4),  new THREE.Vector3(-149.2, 17.8, -38.0), 1.1],
-      [new THREE.Vector3(-140.6, 13.5, -32.4),  new THREE.Vector3(-149.2, 17.8, -56.0), 1.1],
+      [new THREE.Vector3(-140.6, 13.5, -64.4),  shipChock(-38), 1.1],
+      [new THREE.Vector3(-140.6, 13.5, -32.4),  shipChock(-56), 1.1],
       // 2 Aft Spring Lines (BD-3 & BD-4 -> Ship Mid-Aft Chocks)
-      [new THREE.Vector3(-140.6, 13.5,  32.4),  new THREE.Vector3(-149.2, 17.8,  56.0), 1.1],
-      [new THREE.Vector3(-140.6, 13.5,  64.4),  new THREE.Vector3(-149.2, 17.8,  38.0), 1.1],
+      [new THREE.Vector3(-140.6, 13.5,  32.4),  shipChock(56), 1.1],
+      [new THREE.Vector3(-140.6, 13.5,  64.4),  shipChock(38), 1.1],
       // 2 Aft Breast Lines from MD-4
-      [new THREE.Vector3(-119.6, 13.5,  101.1), new THREE.Vector3(-149.2, 17.8,  88.0), 1.5],
-      [new THREE.Vector3(-119.6, 13.5,  102.9), new THREE.Vector3(-149.2, 17.8,  98.0), 1.5],
+      [new THREE.Vector3(-119.6, 13.5,  101.1), shipChock(88), 1.5],
+      [new THREE.Vector3(-119.6, 13.5,  102.9), shipChock(98), 1.5],
       // 2 Aft Breast Lines from MD-5
-      [new THREE.Vector3(-115.6, 13.5,  141.1), new THREE.Vector3(-149.2, 17.8,  118.0), 1.7],
-      [new THREE.Vector3(-115.6, 13.5,  142.9), new THREE.Vector3(-149.2, 17.8,  128.0), 1.7],
+      [new THREE.Vector3(-115.6, 13.5,  141.1), shipChock(118), 1.7],
+      [new THREE.Vector3(-115.6, 13.5,  142.9), shipChock(128), 1.7],
       // 3 Stern Lines (MD-6 -> Ship Stern Poop Deck Chocks)
-      [new THREE.Vector3(-109.6, 13.5,  181.1), new THREE.Vector3(-150.5, 18.2,  142.0), 1.9],
-      [new THREE.Vector3(-109.6, 13.5,  182.0), new THREE.Vector3(-153.0, 18.2,  148.0), 2.0],
-      [new THREE.Vector3(-109.6, 13.5,  182.9), new THREE.Vector3(-156.0, 18.2,  154.0), 2.2]
+      [new THREE.Vector3(-109.6, 13.5,  181.1), shipChock(138), 1.9],
+      [new THREE.Vector3(-109.6, 13.5,  182.0), shipChock(142), 2.0],
+      [new THREE.Vector3(-109.6, 13.5,  182.9), shipChock(145), 2.2]
     ];
+    const mooringChockZs = [-147, -144, -140, -128, -118, -98, -88, -56, -38, 38, 56, 88, 98, 118, 128, 138, 142, 145];
     mooringLinePairs.forEach(([qrhPos, chockPos, sag]) => {{
       createMooringHawser(qrhPos, chockPos, sag);
     }});
 
-    // Realistic FMC Chiksan / JLA Double-Counterweighted Pantograph Cryogenic Marine Loading Arms (MLAs)
-    // Connecting LUP Dolphin Riser Standposts (x = -132.2) to Ship Midship Cargo Manifold Flanges (x = -149.2)
-    const mlaStructYellowMat = new THREE.MeshStandardMaterial({{ color: 0xeab308, roughness: 0.35, metalness: 0.45 }});
-    const mlaCryoWhiteMat = new THREE.MeshStandardMaterial({{ color: 0xf1f5f9, roughness: 0.3, metalness: 0.25 }});
-    const mlaSwivelSteelMat = new THREE.MeshStandardMaterial({{ color: 0x94a3b8, roughness: 0.28, metalness: 0.85 }});
-    const mlaCounterweightMat = new THREE.MeshStandardMaterial({{ color: 0xd97706, roughness: 0.45, metalness: 0.5 }});
-    const mlaVaporBandMat = new THREE.MeshStandardMaterial({{ color: 0x38bdf8, roughness: 0.3, metalness: 0.4 }});
-    const mlaLiquidBandMat = new THREE.MeshStandardMaterial({{ color: 0x0284c7, roughness: 0.3, metalness: 0.4 }});
-
-    // Helper: create cylinder or box link exactly connecting point A to point B
-    function createMemberBetween(pA, pB, radius, mat, isBox = false) {{
-      const dir = new THREE.Vector3().subVectors(pB, pA);
-      const len = dir.length();
-      const mid = new THREE.Vector3().addVectors(pA, pB).multiplyScalar(0.5);
-      const geo = isBox
-        ? new THREE.BoxGeometry(radius * 1.9, len, radius * 1.5)
-        : new THREE.CylinderGeometry(radius, radius, len, 14);
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.copy(mid);
-      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
-      mesh.castShadow = true;
-      return mesh;
-    }}
-
-    const mlaSpecs = [
-      {{ code: "MLA-1 (Sıvı LNG)", z: -13.5, isVapor: false }},
-      {{ code: "MLA-2 (Sıvı LNG)", z:  -4.5, isVapor: false }},
-      {{ code: "MLA-3 (BOG Buhar Dönüş)", z:   4.5, isVapor: true  }},
-      {{ code: "MLA-4 (Hibrit / Sirkülasyon)", z:  13.5, isVapor: false }}
-    ];
-
-    function createFMCLoadingArm(spec) {{
-      const armGroup = new THREE.Group();
-      const z = spec.z;
-      const serviceMat = spec.isVapor ? mlaVaporBandMat : mlaLiquidBandMat;
-
-      // Key kinematic joint coordinates (in world space) for FMC / JLA Pantograph Arm:
-      const standX = -132.2;
-      const deckY = 12.0;
-      const trunnionY = 21.6;
-      const trunnionPos = new THREE.Vector3(standX, trunnionY, z);
-      const apexPos     = new THREE.Vector3(-139.2, 28.4, z);
-      const dropTopPos  = new THREE.Vector3(-148.0, 20.2, z);
-      const percPos     = new THREE.Vector3(-148.0, 17.8, z);
-      const qcdcPos     = new THREE.Vector3(-148.0, 16.3, z);
-      const shipFlangePos = new THREE.Vector3(-149.3, 16.3, z);
-
-      // 1. Heavy Bolted Base Flange & Gusseted Riser Standpost Column (Standpost + Internal Cryo Riser)
-      const baseFlange = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.75, 0.65, 20), steelMat);
-      baseFlange.position.set(standX, deckY + 0.32, z);
-      armGroup.add(baseFlange);
-
-      // Main structural standpost column (FMC Yellow)
-      const standPost = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.72, 0.88, trunnionY - deckY, 18),
-        mlaStructYellowMat
-      );
-      standPost.position.set(standX, (deckY + trunnionY) / 2.0, z);
-      standPost.castShadow = true;
-      armGroup.add(standPost);
-
-      // Parallel insulated Stainless 316L Cryogenic Product Riser Pipe alongside standpost
-      const cryoRiser = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.42, 0.42, trunnionY - deckY + 0.5, 16),
-        mlaCryoWhiteMat
-      );
-      cryoRiser.position.set(standX, (deckY + trunnionY) / 2.0, z + 0.85);
-      cryoRiser.castShadow = true;
-      armGroup.add(cryoRiser);
-
-      // Service identification color band on riser (Blue = Liquid LNG, Cyan = BOG Vapor)
-      const riserBand = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.78, 1.2, 18), serviceMat);
-      riserBand.position.set(standX, deckY + 4.8, z);
-      armGroup.add(riserBand);
-
-      // Upper Trunnion Service Platform & Caged Access Ladder on Standpost
-      const srvPlat = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.25, 3.2), steelMat);
-      srvPlat.position.set(standX, trunnionY - 1.4, z);
-      armGroup.add(srvPlat);
-      const srvRail = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(3.1, 1.1, 3.1)),
-        new THREE.LineBasicMaterial({{ color: 0xeab308 }})
-      );
-      srvRail.position.set(standX, trunnionY - 0.75, z);
-      armGroup.add(srvRail);
-
-      // 2. Trunnion Double Swivel Joint Assembly & Pantograph Main Sheave Wheel
-      const trunnionHousing = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 2.4, 20), mlaSwivelSteelMat);
-      trunnionHousing.rotation.x = Math.PI / 2;
-      trunnionHousing.position.copy(trunnionPos);
-      armGroup.add(trunnionHousing);
-
-      const mainSheave = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.35, 0.38, 24), mlaStructYellowMat);
-      mainSheave.rotation.x = Math.PI / 2;
-      mainSheave.position.set(standX, trunnionY, z - 0.95);
-      armGroup.add(mainSheave);
-
-      // 3.FMC / JLA DOUBLE COUNTERWEIGHT SYSTEM (Primary & Secondary Pantograph Counterweights extending +x)
-      const cwTailPrimary = new THREE.Vector3(standX + 5.8, trunnionY - 3.6, z);
-      const cwTailSecondary = new THREE.Vector3(standX + 4.6, trunnionY + 2.2, z - 0.95);
-
-      // Twin structural tail boom beams for Primary Counterweight (balances Inboard Arm)
-      [-0.55, 0.55].forEach(dz => {{
-        const beam = createMemberBetween(
-          new THREE.Vector3(standX, trunnionY, z + dz),
-          new THREE.Vector3(cwTailPrimary.x, cwTailPrimary.y, z + dz),
-          0.22,
-          mlaStructYellowMat,
-          true
-        );
-        armGroup.add(beam);
-      }});
-
-      // Heavy Primary Counterweight Block (Orange/Yellow with dark iron plates)
-      const primaryCW = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.2, 2.4), mlaCounterweightMat);
-      primaryCW.position.copy(cwTailPrimary);
-      primaryCW.castShadow = true;
-      armGroup.add(primaryCW);
-      const primaryCWCap = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.45, 2.5), redValveMat);
-      primaryCWCap.position.set(cwTailPrimary.x, cwTailPrimary.y + 0.95, cwTailPrimary.z);
-      armGroup.add(primaryCWCap);
-
-      // Secondary Pantograph Counterweight Boom & Drum (balances Outboard Arm via pantograph linkage)
-      const secBeam = createMemberBetween(
-        new THREE.Vector3(standX, trunnionY, z - 0.95),
-        cwTailSecondary,
-        0.18,
-        mlaStructYellowMat,
-        true
-      );
-      armGroup.add(secBeam);
-      const secondaryCW = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 1.8, 18), redValveMat);
-      secondaryCW.rotation.x = Math.PI / 2;
-      secondaryCW.position.copy(cwTailSecondary);
-      secondaryCW.castShadow = true;
-      armGroup.add(secondaryCW);
-
-      // 4. INBOARD ARM (Insulated Cryogenic Product Pipe + Parallel Structural Support Boom & Pantograph Link)
-      //    a) Cryogenic insulated product pipe (White/Silver cladding)
-      const inboardProductPipe = createMemberBetween(
-        new THREE.Vector3(standX, trunnionY, z + 0.55),
-        new THREE.Vector3(apexPos.x, apexPos.y, z + 0.55),
-        0.42,
-        mlaCryoWhiteMat,
-        false
-      );
-      armGroup.add(inboardProductPipe);
-
-      //    b) Structural box boom carrying mechanical loads (FMC Yellow)
-      const inboardStructBoom = createMemberBetween(
-        new THREE.Vector3(standX, trunnionY + 0.4, z - 0.25),
-        new THREE.Vector3(apexPos.x, apexPos.y + 0.4, z - 0.25),
-        0.26,
-        mlaStructYellowMat,
-        true
-      );
-      armGroup.add(inboardStructBoom);
-
-      //    c) Pantograph rigid tension link / cable rod from Secondary Sheave to Apex Sheave
-      const pantoLinkInboard = createMemberBetween(
-        new THREE.Vector3(standX, trunnionY + 1.15, z - 0.95),
-        new THREE.Vector3(apexPos.x, apexPos.y + 1.05, z - 0.95),
-        0.10,
-        mlaSwivelSteelMat,
-        false
-      );
-      armGroup.add(pantoLinkInboard);
-
-      //    d) Hydraulic Luffing Cylinder between Standpost Head and Inboard Boom
-      const luffCyl = createMemberBetween(
-        new THREE.Vector3(standX - 0.8, trunnionY - 2.2, z - 0.25),
-        new THREE.Vector3(standX - 3.6, trunnionY + 3.4, z - 0.25),
-        0.16,
-        steelMat,
-        false
-      );
-      armGroup.add(luffCyl);
-
-      // 5. APEX SWIVEL JOINT & PANTOGRAPH PULLEY SHEAVE (at top knuckle apexPos)
-      const apexSwivel = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 2.1, 18), mlaSwivelSteelMat);
-      apexSwivel.rotation.x = Math.PI / 2;
-      apexSwivel.position.copy(apexPos);
-      armGroup.add(apexSwivel);
-
-      const apexSheave = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.35, 20), mlaStructYellowMat);
-      apexSheave.rotation.x = Math.PI / 2;
-      apexSheave.position.set(apexPos.x, apexPos.y, z - 0.95);
-      armGroup.add(apexSheave);
-
-      // 6. OUTBOARD ARM (Reaching from Apex Knuckle across to Ship Manifold Drop Leg)
-      //    a) Main insulated cryogenic product pipe
-      const outboardProductPipe = createMemberBetween(
-        new THREE.Vector3(apexPos.x, apexPos.y, z + 0.35),
-        new THREE.Vector3(dropTopPos.x, dropTopPos.y, z + 0.35),
-        0.38,
-        mlaCryoWhiteMat,
-        false
-      );
-      armGroup.add(outboardProductPipe);
-
-      //    b) Outboard structural support boom & pantograph stay rod (FMC Yellow)
-      const outboardStructBoom = createMemberBetween(
-        new THREE.Vector3(apexPos.x, apexPos.y + 0.55, z - 0.35),
-        new THREE.Vector3(dropTopPos.x, dropTopPos.y + 0.35, z - 0.35),
-        0.20,
-        mlaStructYellowMat,
-        true
-      );
-      armGroup.add(outboardStructBoom);
-
-      //    c) Service color band on outboard arm
-      const midOutboard = new THREE.Vector3().lerpVectors(apexPos, dropTopPos, 0.55);
-      const outBand = new THREE.Mesh(new THREE.SphereGeometry(0.46, 12, 12), serviceMat);
-      outBand.position.set(midOutboard.x, midOutboard.y, z + 0.35);
-      armGroup.add(outBand);
-
-      // 7. TRIPLE SWIVEL ASSEMBLY, PERC (Emergency Release Coupler) & QCDC AT SHIP MANIFOLD (x = -148.0 -> -149.3)
-      //    Upper elbow swivel at dropTopPos
-      const dropElbow = new THREE.Mesh(new THREE.SphereGeometry(0.62, 14, 14), mlaSwivelSteelMat);
-      dropElbow.position.set(dropTopPos.x, dropTopPos.y, z + 0.15);
-      armGroup.add(dropElbow);
-
-      //    Vertical drop spool through PERC down to QCDC level
-      const dropSpool = createMemberBetween(
-        new THREE.Vector3(dropTopPos.x, dropTopPos.y, z + 0.15),
-        new THREE.Vector3(qcdcPos.x, qcdcPos.y, z + 0.15),
-        0.36,
-        mlaSwivelSteelMat,
-        false
-      );
-      armGroup.add(dropSpool);
-
-      //    PERC (Powered Emergency Release Coupler) — Red breakaway collar + dual hydraulic release actuators
-      const percCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 1.15, 18), redValveMat);
-      percCollar.position.set(percPos.x, percPos.y, z + 0.15);
-      percCollar.castShadow = true;
-      armGroup.add(percCollar);
-      [-0.65, 0.65].forEach(az => {{
-        const act = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.5, 10), mlaStructYellowMat);
-        act.position.set(percPos.x, percPos.y, z + 0.15 + az);
-        armGroup.add(act);
-      }});
-
-      //    Horizontal QCDC (Quick Connect/Disconnect Hydraulic Claw Coupler) mating with Ship Manifold Flange
-      const qcdcSpool = createMemberBetween(
-        new THREE.Vector3(qcdcPos.x, qcdcPos.y, z + 0.15),
-        new THREE.Vector3(shipFlangePos.x, shipFlangePos.y, z + 0.15),
-        0.42,
-        mlaSwivelSteelMat,
-        false
-      );
-      armGroup.add(qcdcSpool);
-
-      const qcdcClaw = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.55, 16), mlaStructYellowMat);
-      qcdcClaw.rotation.z = Math.PI / 2;
-      qcdcClaw.position.set(-148.85, qcdcPos.y, z + 0.15);
-      armGroup.add(qcdcClaw);
-
-      //    Adjustable telescoping Jack Stand support leg under QCDC on ship manifold drip tray
-      const jackLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 2.2, 10), mlaStructYellowMat);
-      jackLeg.position.set(-148.9, qcdcPos.y - 1.1, z + 0.15);
-      armGroup.add(jackLeg);
-
-      terminalGroup.add(armGroup);
-    }}
-
-    mlaSpecs.forEach(spec => createFMCLoadingArm(spec));
-
-    // Ship Midship Cargo Manifold Platform, Stainless Cryogenic Drip Tray & Ship Manifold ESDV Valves (x = -149.3..-155)
-    (function buildShipManifoldAndLUPControlTower() {{
-      const manifoldGrp = new THREE.Group();
-
-      // 1. Stainless Steel Cryogenic Drip Tray & Deluge Water Curtain Frame on Ship's Jetty Side (x = -150.2)
-      const dripTray = new THREE.Mesh(
-        new THREE.BoxGeometry(4.2, 0.45, 34.0),
-        mlaSwivelSteelMat
-      );
-      dripTray.position.set(-150.6, 15.0, 0.0);
-      dripTray.receiveShadow = true;
-      manifoldGrp.add(dripTray);
-
-      // Elevated Manifold Access Platform Grating & Yellow Safety Handrails on Ship Midship
-      const shipPlat = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.35, 36.0), steelMat);
-      shipPlat.position.set(-152.2, 14.7, 0.0);
-      manifoldGrp.add(shipPlat);
-
-      // Individual Ship Manifold Presentation Spools, ESDV Gate Valves & Cross-Deck Headers into Cargo Tanks
-      mlaSpecs.forEach((spec) => {{
-        const z = spec.z + 0.15;
-        const serviceMat = spec.isVapor ? mlaVaporBandMat : mlaLiquidBandMat;
-
-        // Presentation flange disk at x = -149.2
-        const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.28, 18), serviceMat);
-        flange.rotation.z = Math.PI / 2;
-        flange.position.set(-149.2, 16.3, z);
-        manifoldGrp.add(flange);
-
-        // Horizontal ship manifold pipe running inboard (-x) from flange to ship's cargo dome header
-        const shipPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 12.5, 14), mlaCryoWhiteMat);
-        shipPipe.rotation.z = Math.PI / 2;
-        shipPipe.position.set(-155.4, 16.3, z);
-        shipPipe.castShadow = true;
-        manifoldGrp.add(shipPipe);
-
-        // Ship Manifold ESDV Pneumatic Actuator Valve (Red actuator cylinder)
-        const shipEsdv = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.8, 1.1), redValveMat);
-        shipEsdv.position.set(-151.8, 17.2, z);
-        manifoldGrp.add(shipEsdv);
-
-        // Saddle supports on ship manifold deck
-        [-150.8, -154.5].forEach(sx => {{
-          const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.2, 0.9), mlaStructYellowMat);
-          saddle.position.set(sx, 15.5, z);
-          manifoldGrp.add(saddle);
-        }});
-      }});
-
-      // 2. LUP Elevated Operator Control Cabin / Loading Master Tower (overlooking the 4 FMC/JLA arms)
-      const towerX = -114.0, towerZ = -16.5;
-      const towerCols = new THREE.Mesh(new THREE.BoxGeometry(4.8, 9.5, 4.8), steelMat);
-      towerCols.position.set(towerX, 12.0 + 4.75, towerZ);
-      manifoldGrp.add(towerCols);
-
-      const cabinBody = new THREE.Mesh(
-        new THREE.BoxGeometry(6.8, 3.8, 7.6),
-        new THREE.MeshStandardMaterial({{ color: 0xe2e8f0, roughness: 0.45 }})
-      );
-      cabinBody.position.set(towerX, 23.2, towerZ);
-      cabinBody.castShadow = true;
-      manifoldGrp.add(cabinBody);
-
-      const cabinGlass = new THREE.Mesh(new THREE.BoxGeometry(0.35, 2.2, 6.8), windowMat);
-      cabinGlass.position.set(towerX - 3.3, 23.4, towerZ);
-      manifoldGrp.add(cabinGlass);
-
-      // ESDV-101 Emergency Shutdown Valve Skid & Hydraulic Power Unit (HPU) for FMC Loading Arms on LUP
-      const hpuCabin = new THREE.Mesh(new THREE.BoxGeometry(4.2, 3.2, 5.5), mlaStructYellowMat);
-      hpuCabin.position.set(-115.0, 13.6, 14.0);
-      hpuCabin.castShadow = true;
-      manifoldGrp.add(hpuCabin);
-
-      const esdvValve = new THREE.Mesh(new THREE.BoxGeometry(2.5, 3.5, 2.5), redValveMat);
-      esdvValve.position.set(-115.0, 15.0, 0.0);
-      const handwheel = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.2, 8, 16), yellowMat);
-      handwheel.rotation.x = Math.PI / 2;
-      handwheel.position.set(-115.0, 17.5, 0.0);
-      manifoldGrp.add(esdvValve);
-      manifoldGrp.add(handwheel);
-
-      terminalGroup.add(manifoldGrp);
-    }})();
-
-    // 2. LNG Carrier Vessel — berthed alongside Breasting Dolphins (ship center x = -172, jetty side x = -149)
-    const shipGroup = new THREE.Group();
-    shipGroup.position.set(-172, 0, 0);
-    shipGroup.rotation.y = 0;
-
-    // === HULL ===
-    // Red hull (parallel midbody + tapered bow/stern)
-    const hullRedMat = new THREE.MeshStandardMaterial({{ color: 0xb22222, roughness: 0.6 }});
-    const hullRed = new THREE.Mesh(new THREE.BoxGeometry(46, 11, 276), hullRedMat);
-    hullRed.position.set(0, 2, 0);
-    hullRed.castShadow = true;
-    hullRed.receiveShadow = true;
-    shipGroup.add(hullRed);
-
-    // Sculpted raked bow (-z) and tapered stern (+z)
-    const bowCone = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 23, 36, 4), hullRedMat);
-    bowCone.rotation.x = -Math.PI / 2;
-    bowCone.rotation.y = Math.PI / 4;
-    bowCone.scale.set(1.0, 1.0, 0.35);
-    bowCone.position.set(0, 3.5, -152);
-    bowCone.castShadow = true;
-    shipGroup.add(bowCone);
-
-    // White upper hull / trunk deck
-    const hullWhite = new THREE.Mesh(new THREE.BoxGeometry(44, 7, 296), new THREE.MeshStandardMaterial({{ color: 0xf0f6fc, roughness: 0.5 }}));
-    hullWhite.position.set(0, 13, 0);
-    hullWhite.castShadow = true;
-    hullWhite.receiveShadow = true;
-    shipGroup.add(hullWhite);
-
-    // Keel / bottom
-    const keel = new THREE.Mesh(new THREE.BoxGeometry(42, 4, 290), new THREE.MeshStandardMaterial({{ color: 0x2a1a1a, roughness: 0.8 }}));
-    keel.position.set(0, -5, 0);
-    keel.castShadow = true;
-    shipGroup.add(keel);
-
-    // === MOSS SPHERICAL CARGO TANKS ===
-    const tankMat = new THREE.MeshStandardMaterial({{ color: 0xe8f0e0, roughness: 0.45, metalness: 0.15 }});
-    const tankCapMat = new THREE.MeshStandardMaterial({{ color: 0x9fd3ad, roughness: 0.4, metalness: 0.3 }});
-    const tankZs = [-110, -55, 0, 55, 105];
-    tankZs.forEach((zPos) => {{
-      const tank = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 24), tankMat);
-      tank.position.set(0, 16, zPos);
-      tank.castShadow = true;
-      tank.receiveShadow = true;
-      shipGroup.add(tank);
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.5), tankCapMat);
-      cap.position.set(0, 16, zPos);
-      cap.rotation.x = -Math.PI / 2;
-      shipGroup.add(cap);
-    }});
-
-    // === BRIDGE / SUPERSTRUCTURE at stern (+z) ===
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(30, 15, 26), new THREE.MeshStandardMaterial({{ color: 0xf0f6fc, roughness: 0.4 }}));
-    bridge.position.set(0, 24, 128);
-    bridge.castShadow = true;
-    bridge.receiveShadow = true;
-    shipGroup.add(bridge);
-    const winZ = 114.8;
-    [-10, 0, 10].forEach((wx) => {{
-      const win = new THREE.Mesh(new THREE.BoxGeometry(6, 4.5, 0.8), windowMat);
-      win.position.set(wx, 26, winZ);
-      shipGroup.add(win);
-    }});
-    const funnel = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.8, 8, 16), funnelMat);
-    funnel.position.set(0, 33, 134);
-    funnel.castShadow = true;
-    shipGroup.add(funnel);
-
-    // === DECK RAILING ===
-    const railY = 17.2;
-    [22.5, -22.5].forEach((rx) => {{
-      const sideRail = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.1, 286), railingMat);
-      sideRail.position.set(rx, railY, 0);
-      shipGroup.add(sideRail);
-    }});
-    [-144, 144].forEach((rz) => {{
-      const endRail = new THREE.Mesh(new THREE.BoxGeometry(44, 1.1, 0.25), railingMat);
-      endRail.position.set(0, railY, rz);
-      shipGroup.add(endRail);
-    }});
-
-    // === SHIP FAIRLEAD CHOCKS & TWIN BOLLARDS ON JETTY SIDE (+x local = +22.5 -> world x = -149.5) ===
-    const chockZs = [-154, -148, -142, -128, -118, -98, -88, -56, -38, 38, 56, 88, 98, 118, 128, 142, 148, 154];
-    chockZs.forEach((cz) => {{
-      const localX = Math.abs(cz) > 140 ? (22.5 - (Math.abs(cz) - 140) * 0.45) : 22.6;
-      const bitt = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 1.8, 12), bollardMat);
-      bitt.position.set(localX - 1.2, 17.6, cz);
-      shipGroup.add(bitt);
-      const chock = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.9, 1.4), steelMat);
-      chock.position.set(localX, 17.5, cz);
-      shipGroup.add(chock);
-    }});
-
-    terminalGroup.add(shipGroup);
-
+{ARMS_JS}{SHIP_JS}
     // 3. APD Dolphins & Trestle Piles along route (distributed over the dynamic span)
     const apdPositions = [];
     for (let k = 1; k <= 5; k++) {{
@@ -2042,17 +1569,17 @@ def generate_terminal_3d_html(
     const tempTexRet = buildTempGradient(telemetry.return_stations || telemetry.stations, true);
 
     function pipeControlPoints(zOffset, loopExtZ) {{
-      const pts = [new THREE.Vector3(ROUTE_START, 14, zOffset)];
+      const pts = [new THREE.Vector3(PIPE_START_X, MAIN_Y, zOffset)];
       omegaStarts.forEach(x0 => {{
-        pts.push(new THREE.Vector3(x0, 14, zOffset));
-        pts.push(new THREE.Vector3(x0, 14, zOffset + loopExtZ));
-        pts.push(new THREE.Vector3(x0 + OMEGA_W, 14, zOffset + loopExtZ));
-        pts.push(new THREE.Vector3(x0 + OMEGA_W, 14, zOffset));
+        pts.push(new THREE.Vector3(x0, MAIN_Y, zOffset));
+        pts.push(new THREE.Vector3(x0, MAIN_Y, zOffset + loopExtZ));
+        pts.push(new THREE.Vector3(x0 + OMEGA_W, MAIN_Y, zOffset + loopExtZ));
+        pts.push(new THREE.Vector3(x0 + OMEGA_W, MAIN_Y, zOffset));
       }});
       if (pts[pts.length - 1].x < ROUTE_END - 20.0) {{
-        pts.push(new THREE.Vector3(ROUTE_END - 20, 14, zOffset));
+        pts.push(new THREE.Vector3(ROUTE_END - 20, MAIN_Y, zOffset));
       }}
-      pts.push(new THREE.Vector3(ROUTE_END, 14, zOffset));
+      pts.push(new THREE.Vector3(ROUTE_END, MAIN_Y, zOffset));
       return pts;
     }}
 
@@ -2070,7 +1597,9 @@ def generate_terminal_3d_html(
         const start = p.clone().addScaledVector(dIn, -t);
         const end = p.clone().addScaledVector(dOut, t);
         if (segStart.distanceTo(start) > 1e-6) path.add(new THREE.LineCurve3(segStart, start));
-        path.add(new THREE.QuadraticBezierCurve3(start, p, end));
+        // Cubic handles that trace a circular elbow
+        const k = (4 / 3) * Math.tan(angle / 4) * (t / Math.max(1e-6, Math.tan(angle / 2)));
+        path.add(new THREE.CubicBezierCurve3(start, start.clone().addScaledVector(dIn, k), end.clone().addScaledVector(dOut, -k), end));
         segStart = end;
       }}
       path.add(new THREE.LineCurve3(segStart, points[n - 1]));
@@ -2110,28 +1639,22 @@ def generate_terminal_3d_html(
 
     const mainPts = pipeControlPoints(MAIN_Z, LOOP_EXT);
     const mainCurve = buildRoundedPath(mainPts, Math.max(2.5, mainRadius * 2.5));
-    const mainPipeGeo = new THREE.TubeGeometry(mainCurve, 240, mainRadius, 18, false);
     const mainPipeMat = new THREE.MeshStandardMaterial({{
-      map: tempTex, color: 0xffffff, roughness: 0.25, metalness: 0.65,
+      map: tempTex, color: 0xffffff, roughness: 0.36, metalness: 0.4, envMap: detailEnvMap, envMapIntensity: 0.6,
       emissive: 0x001122, emissiveIntensity: 0.25
     }});
-    const mainPipe = new THREE.Mesh(mainPipeGeo, mainPipeMat);
-    mainPipe.castShadow = true;
+    const mainPipe = addPipeRun(mainCurve, mainRadius, mainPipeMat);
     mainPipe.userData.lineType = "main";
-    terminalGroup.add(mainPipe);
 
     // Return / recirculation line: true parallel offset of the supply route.
-    const returnPts = offsetPolyline(mainPts, parallelOffset);
+    const returnPts = offsetPolyline(mainPts, parallelOffset).map(p => p.setY(RET_Y));
     const recircCurve = buildRoundedPath(returnPts, Math.max(2.0, retRadius * 2.5));
-    const recircPipeGeo = new THREE.TubeGeometry(recircCurve, 240, retRadius, 14, false);
     const recircPipeMat = new THREE.MeshStandardMaterial({{
-      map: tempTexRet, color: 0x9be9a8, roughness: 0.3, metalness: 0.6,
+      map: tempTexRet, color: 0x9be9a8, roughness: 0.36, metalness: 0.4, envMap: detailEnvMap, envMapIntensity: 0.6,
       emissive: 0x002200, emissiveIntensity: 0.25
     }});
-    const recircPipe = new THREE.Mesh(recircPipeGeo, recircPipeMat);
-    recircPipe.castShadow = true;
+    const recircPipe = addPipeRun(recircCurve, retRadius, recircPipeMat);
     recircPipe.userData.lineType = "return";
-    terminalGroup.add(recircPipe);
 
     const returnEndZ = returnPts[returnPts.length - 1].z;
     const flarePipeMat = new THREE.MeshStandardMaterial({{
@@ -2179,24 +1702,24 @@ def generate_terminal_3d_html(
 
       // A) Main Supply (Gidiş) Tie-In from Trestle End (ROUTE_END) to Inter-Tank Supply Header
       const supplyTieCurve = buildRoundedPath([
-        new THREE.Vector3(ROUTE_END, 14.0, MAIN_Z),
+        new THREE.Vector3(ROUTE_END, MAIN_Y, MAIN_Z),
         new THREE.Vector3(supplyHeaderX, 14.8, MAIN_Z)
       ], 2.5);
-      terminalGroup.add(new THREE.Mesh(new THREE.TubeGeometry(supplyTieCurve, 24, mainRadius, 14, false), mainPipeMat));
+      addPipeRun(supplyTieCurve, mainRadius, mainPipeMat);
 
       // North-South Main Supply Distribution Header (Gidiş Kolektörü) spanning T-101..T-104
       const supplyHeaderCurve = new THREE.LineCurve3(
         new THREE.Vector3(supplyHeaderX, 14.8, zMinH - 3.0),
         new THREE.Vector3(supplyHeaderX, 14.8, zMaxH + 3.0)
       );
-      terminalGroup.add(new THREE.Mesh(new THREE.TubeGeometry(supplyHeaderCurve, 40, mainRadius * 0.92, 16, false), mainPipeMat));
+      addPipeRun(supplyHeaderCurve, mainRadius * 0.92, mainPipeMat);
 
       // B) Return / Recirculation (Dönüş) Collector Header spanning T-101..T-104 & connecting via P-201 Pump Skid
       const returnHeaderCurve = new THREE.LineCurve3(
         new THREE.Vector3(returnHeaderX, 12.4, zMinH + 3.0),
         new THREE.Vector3(returnHeaderX, 12.4, zMaxH + 3.0)
       );
-      terminalGroup.add(new THREE.Mesh(new THREE.TubeGeometry(returnHeaderCurve, 40, retRadius * 0.95, 14, false), recircPipeMat));
+      addPipeRun(returnHeaderCurve, retRadius * 0.95, recircPipeMat);
 
       // Connect Return Header -> P-201 Pump Station Suction & P-201 Discharge -> Marine Return Line (recircPipe)
       const pumpSuctionCurve = buildRoundedPath([
@@ -2204,30 +1727,33 @@ def generate_terminal_3d_html(
         new THREE.Vector3(PUMP_X + 2.5, 12.4, -12.0),
         new THREE.Vector3(PUMP_X + 2.5, 7.8, -18.0)
       ], 2.0);
-      terminalGroup.add(new THREE.Mesh(new THREE.TubeGeometry(pumpSuctionCurve, 20, retRadius, 12, false), recircPipeMat));
+      addPipeRun(pumpSuctionCurve, retRadius, recircPipeMat);
 
       const pumpDischargeCurve = buildRoundedPath([
         new THREE.Vector3(PUMP_X - 1.5, 7.8, -18.0),
-        new THREE.Vector3(PUMP_X - 1.5, 14.0, returnEndZ),
-        new THREE.Vector3(ROUTE_END, 14.0, returnEndZ)
+        new THREE.Vector3(PUMP_X - 1.5, RET_Y, returnEndZ),
+        new THREE.Vector3(ROUTE_END, RET_Y, returnEndZ)
       ], 2.0);
-      terminalGroup.add(new THREE.Mesh(new THREE.TubeGeometry(pumpDischargeCurve, 20, retRadius, 12, false), recircPipeMat));
+      addPipeRun(pumpDischargeCurve, retRadius, recircPipeMat);
 
       // C) COMPLETE BOG (BOIL-OFF GAS) VAPOR LINE NETWORK (BOG Hattı):
       //    1. Marine Vapor Return & BOG Line from LUP Dolphin along Trestle to Onshore BOG Collector Header
       const marineBogCurve = buildRoundedPath([
-        new THREE.Vector3(ROUTE_START, 16.2, 0.0),
-        new THREE.Vector3(ROUTE_END, 16.2, 0.0),
+        new THREE.Vector3(ARM_STAND_X, MAIN_Y, mlaSpecs[2].z),
+        new THREE.Vector3(-125.0, MAIN_Y, mlaSpecs[2].z),
+        new THREE.Vector3(-125.0, BOG_Y, mlaSpecs[2].z),
+        new THREE.Vector3(-122.5, BOG_Y, 0.0),
+        new THREE.Vector3(ROUTE_END, BOG_Y, 0.0),
         new THREE.Vector3(bogHeaderX, 17.6, 0.0)
       ], 2.5);
-      terminalGroup.add(new THREE.Mesh(new THREE.TubeGeometry(marineBogCurve, 48, retRadius * 0.78, 12, false), bogPipeMat));
+      addPipeRun(marineBogCurve, bogRadius, bogPipeMat);
 
       //    2. North-South Overhead BOG Vapor Collector Header connecting all 4 tanks (T-101..T-104)
       const bogHeaderCurve = new THREE.LineCurve3(
         new THREE.Vector3(bogHeaderX, 17.6, zMinH),
         new THREE.Vector3(bogHeaderX, 17.6, zMaxH)
       );
-      terminalGroup.add(new THREE.Mesh(new THREE.TubeGeometry(bogHeaderCurve, 36, retRadius * 0.88, 12, false), bogPipeMat));
+      addPipeRun(bogHeaderCurve, retRadius * 0.88, bogPipeMat);
 
       //    3. BOG Transfer Header from Tank Farm to BOG Compressor & Recondenser Station (V-301 & K-301)
       const bogToCompressorCurve = buildRoundedPath([
@@ -2236,7 +1762,7 @@ def generate_terminal_3d_html(
         new THREE.Vector3(TANK_X + 102.0, 17.6, 125.0),
         new THREE.Vector3(TANK_X + 102.0, 13.5, 52.0)
       ], 3.0);
-      terminalGroup.add(new THREE.Mesh(new THREE.TubeGeometry(bogToCompressorCurve, 36, retRadius * 0.85, 12, false), bogPipeMat));
+      addPipeRun(bogToCompressorCurve, retRadius * 0.85, bogPipeMat);
       bogParticleCurve = bogToCompressorCurve;
 
       //    4. Vertical Cryogenic BOG Recondenser Column (V-301) & Suction Knock-Out Drum outside BOG Compressor Building
@@ -2266,7 +1792,7 @@ def generate_terminal_3d_html(
           new THREE.Vector3(riserX, WALL_TOP_Y + 2.8, zSup),
           new THREE.Vector3(TANK_X - 3.2, roofTopY, zSup)
         ], 2.2);
-        terminalGroup.add(new THREE.Mesh(new THREE.TubeGeometry(supRiser, 36, mainRadius * 0.72, 14, false), mainPipeMat));
+        addPipeRun(supRiser, mainRadius * 0.72, mainPipeMat);
 
         // 2. Return (Dönüş) Riser: Roof Pump Discharge Header -> Roof Bridge -> Vertical Riser down Tank Wall -> Return Header
         const retRiser = buildRoundedPath([
@@ -2275,7 +1801,7 @@ def generate_terminal_3d_html(
           new THREE.Vector3(riserX - 1.1, 12.4, zRet),
           new THREE.Vector3(returnHeaderX, 12.4, zRet)
         ], 2.0);
-        terminalGroup.add(new THREE.Mesh(new THREE.TubeGeometry(retRiser, 36, retRadius * 0.82, 12, false), recircPipeMat));
+        addPipeRun(retRiser, retRadius * 0.82, recircPipeMat);
 
         // 3. BOG Vapor Riser: Roof Dome -> Vertical Riser -> Overhead BOG Collector Header
         const bogRiser = buildRoundedPath([
@@ -2284,7 +1810,7 @@ def generate_terminal_3d_html(
           new THREE.Vector3(riserX + 0.6, 17.6, zBog),
           new THREE.Vector3(bogHeaderX, 17.6, zBog)
         ], 2.0);
-        terminalGroup.add(new THREE.Mesh(new THREE.TubeGeometry(bogRiser, 32, retRadius * 0.68, 10, false), bogPipeMat));
+        addPipeRun(bogRiser, retRadius * 0.68, bogPipeMat);
 
         // 4. Tank Roof Overpressure / Emergency Flare Relief Riser (East face of each tank -> East Flare Relief Header)
         const tankFlareRiser = buildRoundedPath([
@@ -2293,15 +1819,18 @@ def generate_terminal_3d_html(
           new THREE.Vector3(eastRiserX, 16.2, tz + 4.8),
           new THREE.Vector3(flareReliefHeaderX, 16.2, tz + 4.8)
         ], 2.0);
-        terminalGroup.add(new THREE.Mesh(new THREE.TubeGeometry(tankFlareRiser, 32, retRadius * 0.62, 10, false), flarePipeMat));
+        addPipeRun(tankFlareRiser, retRadius * 0.62, flarePipeMat);
 
         // Ground-level Tank Inlet/Outlet ESDV Manifold Valve Skid at each tank branch
-        const esdvSup = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.2, 1.5), redValveMat);
-        esdvSup.position.set((supplyHeaderX + riserX) / 2.0, 15.2, zSup);
-        terminalGroup.add(esdvSup);
-        const esdvRet = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.9, 1.3), greenValveMat);
-        esdvRet.position.set((returnHeaderX + riserX) / 2.0, 12.8, zRet);
-        terminalGroup.add(esdvRet);
+        addCryoValve(siteKit, V3((supplyHeaderX + riserX) / 2.0, 14.8, zSup), V3(1, 0, 0), mainRadius * 0.72, 'esd');
+        addCryoValve(siteKit, V3((returnHeaderX + riserX) / 2.0, 12.4, zRet), V3(1, 0, 0), retRadius * 0.82, 'hand');
+        addCryoValve(siteKit, V3((bogHeaderX + riserX) / 2.0, 17.6, zBog), V3(1, 0, 0), retRadius * 0.68, 'hand');
+        // Riser guides bracketed to the tank wall
+        for (let y = 20.0; y < WALL_TOP_Y; y += 6.0) {{
+          siteKit.box(galvMat, riserX + 0.3, y, tz, 3.2, 0.25, 0.25);
+          siteKit.box(galvMat, riserX - 0.4, y, tz, 0.25, 0.25, 4.6);
+          siteKit.box(galvMat, eastRiserX - 0.6, y, tz + 4.8, 2.4, 0.25, 0.8);
+        }}
       }});
 
       // E) COMPLETE FLARE LINE (Flare Hattı), KNOCK-OUT DRUM (V-401) & ELEVATED FLARE STACK (F-401 Flare Bacası)
@@ -2325,7 +1854,7 @@ def generate_terminal_3d_html(
         new THREE.Vector3(TANK_X + 92.0, 16.2, 36.0),
         new THREE.Vector3(flareReliefHeaderX, 16.2, 36.0)
       ], 2.5);
-      terminalGroup.add(new THREE.Mesh(new THREE.TubeGeometry(bogToFlareCurve, 24, retRadius * 0.75, 12, false), flarePipeMat));
+      addPipeRun(bogToFlareCurve, retRadius * 0.75, flarePipeMat);
 
       // Main Flare Header from South Tank T-104 (z = +200) northwards to Flare KO Drum V-401 & up the F-401 Flare Stack
       const flareHeaderCurve = buildRoundedPath([
@@ -2336,7 +1865,7 @@ def generate_terminal_3d_html(
         new THREE.Vector3(FLARE_X, 9.8, FLARE_Z),
         new THREE.Vector3(FLARE_X, 5.0 + H_FLARE + 4.5, FLARE_Z)
       ], 2.8);
-      terminalGroup.add(new THREE.Mesh(new THREE.TubeGeometry(flareHeaderCurve, 80, retRadius * 0.92, 14, false), flarePipeMat));
+      addPipeRun(flareHeaderCurve, retRadius * 0.92, flarePipeMat);
       flareParticleCurve = flareHeaderCurve;
 
       //    2. Flare Knock-Out (KO) Drum V-401 (Horizontal Liquid Separator) & Water Seal Drum V-402
@@ -2524,6 +2053,7 @@ def generate_terminal_3d_html(
       terminalGroup.add(flareStackGroup);
     }})();
 
+{JETTY_PIPING_JS}
     // Integrity self-check: supply and return centerlines must not interpenetrate.
     (function checkNonOverlap() {{
       const n = 60;
@@ -2569,23 +2099,9 @@ def generate_terminal_3d_html(
       document.getElementById('pick-panel').style.display = 'block';
     }});
 
-    // Thermal Relief Valves (TRV) skids on Omega Dolphins
-    function createTRVSkid(x, z) {{
-      const skid = new THREE.Group();
-      const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.8, 0.8), redValveMat);
-      b1.position.set(0, 15.5, 0);
-      skid.add(b1);
-      const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 4, 8), steelMat);
-      vent.position.set(0, 18, 0);
-      skid.add(vent);
-      skid.position.set(x, 0, z);
-      terminalGroup.add(skid);
-    }}
-    omegaCenters.forEach(cx => createTRVSkid(cx, MAIN_Z + LOOP_EXT + 2));
-
     // 7. Animated Flow Particles (Main LNG, Recirculation, BOG Vapor & Flare Gas)
     const PARTICLE_COUNT = 80;
-    const particleGeo = new THREE.SphereGeometry(0.4, 8, 8);
+    const particleGeo = new THREE.SphereGeometry(0.3, 8, 8);
     const particleMatMain = new THREE.MeshBasicMaterial({{ color: 0xffffff }});
     const particleMatRecirc = new THREE.MeshBasicMaterial({{ color: 0x7ee787 }});
     const particleMatBog = new THREE.MeshBasicMaterial({{ color: 0x38bdf8 }});
@@ -2626,7 +2142,8 @@ def generate_terminal_3d_html(
     // Camera preset positions
     const views = {{
       overview: {{ cam: new THREE.Vector3(SCENE_CX, OVERVIEW_DIST * 0.35, OVERVIEW_DIST * 0.75), tgt: new THREE.Vector3(SCENE_CX, 10, 0) }},
-      lup: {{ cam: new THREE.Vector3(-150, 40, 70), tgt: new THREE.Vector3(-120, 15, 0) }},
+      ship: {{ cam: new THREE.Vector3(-20, 80, -235), tgt: new THREE.Vector3(-168, 16, -5) }},
+      lup: {{ cam: new THREE.Vector3(-98, 36, 52), tgt: new THREE.Vector3(-139, 21, 0) }},
       omega: {{ cam: new THREE.Vector3(ROUTE_END * 0.5, 160, 140), tgt: new THREE.Vector3(ROUTE_END * 0.5, 12, 11) }},
       tank: {{ cam: new THREE.Vector3(TANK_X - 180, 140, 310), tgt: new THREE.Vector3(TANK_X + 20, 32, 0) }},
       roof: {{ cam: new THREE.Vector3(TANK_X - 65, 92, 140), tgt: new THREE.Vector3(TANK_X, 58, 65) }},
@@ -2723,6 +2240,9 @@ def generate_terminal_3d_html(
       renderer.render(scene, camera);
     }}
 
+    // Light and geometry are static: one shadow pass is enough.
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
     animate();
   </script>
 </body>

@@ -210,3 +210,19 @@ def test_fmc_jla_pantograph_marine_loading_arms_and_ship_manifold(sample_simulat
 
 
 
+
+
+def test_terminal_3d_detailed_ship_arms_and_piping(sample_simulation_results):
+    html = generate_terminal_3d_html(sample_simulation_results, length_m=500.0)
+    # Lofted hull, tank covers and side-specific cargo manifold on the carrier
+    for name in ("shipHalfBreadth", "buildLngCarrier", "tankZs", "keelY", "winch("):
+        assert name in html
+    # Mooring lines end on the hull form instead of fixed coordinates
+    assert "shipChock(-147)" in html
+    # Flanged valves, jacket bands and pipe supports along the route
+    for name in ("addCryoValve", "addFlangePair", "addJacketBands", "buildRouteSupports"):
+        assert name in html
+    # The two new camera presets have both a button and a view
+    for view in ("ship", "lup"):
+        assert f"setCameraView('{view}'" in html
+        assert f"{view}: {{ cam:" in html
